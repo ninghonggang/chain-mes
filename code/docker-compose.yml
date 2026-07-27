@@ -1,0 +1,62 @@
+# 车链 MES — 本地开发栈
+# 端口映射:
+#   postgres  宿主 15432 → 容器 5432   (避开本机 native postgres 5432)
+#   odoo      宿主 18069 → 容器 8069   (避开本机 native 8069)
+
+services:
+  postgres:
+    image: postgres:16
+    container_name: chain-mes-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-chain_mes}
+      POSTGRES_USER: ${POSTGRES_USER:-chain}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?必须设置 POSTGRES_PASSWORD}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - chain-mes-net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-chain} -d ${POSTGRES_DB:-chain_mes}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  odoo:
+    image: odoo:18.0
+    container_name: chain-mes-odoo
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      HOSTNAME: chain-mes-odoo
+      # Odoo 18 镜像默认读取 PGHOST/PGPORT/PGUSER/PGPASSWORD
+      PGHOST: postgres
+      PGPORT: 5432
+      PGUSER: ${POSTGRES_USER:-chain}
+      PGPASSWORD: ${POSTGRES_PASSWORD:?必须设置 POSTGRES_PASSWORD}
+      PGDATABASE: ${POSTGRES_DB:-chain_mes}
+    ports:
+      - "18069:8069"   # web / jsonrpc
+      - "15432:5432"   # postgres 暴露到宿主(便于 IDE 连库调试)
+    volumes:
+      - ./addons:/mnt/extra-addons:ro
+      - ./config:/etc/odoo:ro
+      - odoo_data:/var/lib/odoo
+    networks:
+      - chain-mes-net
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8069/web/login"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+
+volumes:
+  postgres_data:
+  odoo_data:
+
+networks:
+  chain-mes-net:
+    driver: bridge
