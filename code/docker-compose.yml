@@ -8,6 +8,8 @@ services:
     image: postgres:16
     container_name: chain-mes-postgres
     restart: unless-stopped
+    env_file:
+      - .env
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-chain_mes}
       POSTGRES_USER: ${POSTGRES_USER:-chain}
@@ -23,20 +25,29 @@ services:
       retries: 5
 
   odoo:
-    image: odoo:18.0
+    # odoo:18 = odoo:18.0(同一镜像,本地已缓存)。若用 18.0 tag 需先 docker pull odoo:18.0
+    image: odoo:18
     container_name: chain-mes-odoo
     restart: unless-stopped
     depends_on:
       postgres:
         condition: service_healthy
+    env_file:
+      - .env
     environment:
       HOSTNAME: chain-mes-odoo
-      # Odoo 18 镜像默认读取 PGHOST/PGPORT/PGUSER/PGPASSWORD
+      # Odoo 18 镜像同时读 PGHOST/PGPORT/PGUSER/PGPASSWORD/PGDATABASE
+      # 也读 POSTGRES_HOST/POSTGRES_PORT/POSTGRES_USER/POSTGRES_PASSWORD/POSTGRES_DB(镜像入口脚本兼容)
       PGHOST: postgres
       PGPORT: 5432
       PGUSER: ${POSTGRES_USER:-chain}
       PGPASSWORD: ${POSTGRES_PASSWORD:?必须设置 POSTGRES_PASSWORD}
       PGDATABASE: ${POSTGRES_DB:-chain_mes}
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: 5432
+      POSTGRES_USER: ${POSTGRES_USER:-chain}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?必须设置 POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB:-chain_mes}
     ports:
       - "18069:8069"   # web / jsonrpc
       - "15432:5432"   # postgres 暴露到宿主(便于 IDE 连库调试)
